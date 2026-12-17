@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Flip } from './lib/gsap'
+import { searchCatalog } from './lib/search'
 import { catalog, getDisplayTitle, getYear } from './data/catalog'
 import type { ItemOverride, MediaItem, MediaStatus, PlannerEntry, SortMode } from './data/catalog'
 import { usePersistentState } from './hooks/usePersistentState'
@@ -57,9 +59,6 @@ const readUrl = () => {
 }
 
 const ANIME_TYPES = ['Anime', 'Película Anime', 'OVA', 'Manga']
-const normalize = (value: string) =>
-  value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-
 const revivePlanner = (raw: unknown): PlannerEntry[] =>
   Array.isArray(raw)
     ? raw
@@ -143,17 +142,18 @@ export default function App() {
   )
 
   const visibleItems = useMemo(() => {
-    const term = normalize(query.trim())
-    const filtered = sortedCatalog.filter((item) => {
+    const matchedIds = query.trim()
+      ? new Set(searchCatalog(sortedCatalog, query).map((hit) => hit.item.id))
+      : null
+    return sortedCatalog.filter((item) => {
       if (format === 'Películas' && item.type !== 'Película') return false
       if (format === 'Series' && item.type !== 'Serie') return false
       if (format === 'Animes' && !ANIME_TYPES.includes(item.type)) return false
       if (status !== 'Todos' && item.status !== status) return false
       if (favoritesOnly && !favorites.includes(item.id)) return false
-      if (term && !normalize(item.title).includes(term)) return false
+      if (matchedIds && !matchedIds.has(item.id)) return false
       return true
     })
-    return filtered
   }, [sortedCatalog, format, status, favoritesOnly, favorites, query])
 
   const visibleIds = useMemo(
@@ -227,17 +227,36 @@ export default function App() {
   const toggleFavorite = useCallback(
     (id: number) => {
       captureFlip()
+      const wasFavorite = favorites.includes(id)
       setFavorites((previous) =>
         previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id],
       )
+      const title = items.find((item) => item.id === id)
+      toast(wasFavorite ? 'Quitado de favoritos' : 'Añadido a favoritos', {
+        description: title ? getDisplayTitle(title) : undefined,
+      })
     },
-    [captureFlip, setFavorites],
+    [captureFlip, favorites, items, setFavorites],
+  )
+
+  const toggleSeen = useCallback(
+    (id: number) => {
+      captureFlip()
+      const item = items.find((value) => value.id === id)
+      const next = item?.status === 'Visto' ? 'Por ver' : 'Visto'
+      setOverrides((previous) => ({ ...previous, [id]: { ...previous[id], status: next } }))
+      toast(next === 'Visto' ? 'Marcado como visto' : 'Vuelto a pendiente', {
+        description: item ? getDisplayTitle(item) : undefined,
+      })
+    },
+    [captureFlip, items, setOverrides],
   )
 
   const changeStatus = useCallback(
     (id: number, next: MediaStatus) => {
       captureFlip()
       setOverrides((previous) => ({ ...previous, [id]: { ...previous[id], status: next } }))
+      toast(next === 'Visto' ? 'Película vista' : 'Vuelta a pendiente')
     },
     [captureFlip, setOverrides],
   )
@@ -245,6 +264,7 @@ export default function App() {
   const changeNote = useCallback(
     (id: number, note: string) => {
       setOverrides((previous) => ({ ...previous, [id]: { ...previous[id], note } }))
+      toast('Reseña guardada')
     },
     [setOverrides],
   )
@@ -257,6 +277,7 @@ export default function App() {
         else current.rating = rating
         return { ...previous, [id]: current }
       })
+      toast(rating > 0 ? `Nota guardada: ${rating}/5 ★` : 'Nota eliminada')
     },
     [setOverrides],
   )
@@ -266,6 +287,7 @@ export default function App() {
       setPlanner((previous) =>
         previous.some((entry) => entry.id === id) ? previous : [...previous, { id, note: '' }],
       )
+      toast('Añadido a tu plan')
     },
     [setPlanner],
   )
@@ -333,6 +355,7 @@ export default function App() {
     setOverrides(data.overrides)
     setSort(data.sort)
     setHistory(data.history)
+    toast('Datos restaurados', { description: 'Tu respaldo se aplicó correctamente.' })
   }
 
   const resetAll = () => {
@@ -342,6 +365,7 @@ export default function App() {
     setOverrides({})
     setSort('archivo')
     setHistory([])
+    toast('Datos reiniciados')
   }
 
   const hasFilters =
@@ -423,6 +447,7 @@ export default function App() {
                 favorites={favorites}
                 onOpen={(item) => setSelectedId(item.id)}
                 onToggleFavorite={toggleFavorite}
+                onToggleSeen={toggleSeen}
                 reduced={reduced}
               />
             ) : (

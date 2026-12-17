@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { toast } from 'sonner'
 import type { MediaItem, PlannerEntry, SortMode } from '../data/catalog'
 
 export interface BackupData {
@@ -36,6 +37,7 @@ export function DataBackup({ data, onImport, onReset }: Props) {
     link.click()
     URL.revokeObjectURL(url)
     setMessage('Respaldo descargado.')
+    toast('Respaldo descargado')
   }
 
   const importData = async (file: File | undefined) => {

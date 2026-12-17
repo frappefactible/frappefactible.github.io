@@ -4,6 +4,7 @@ import { animate, spring, stagger } from 'animejs'
 import { gsap, useGSAP } from '../lib/gsap'
 import { useAnimeScope } from '../hooks/useAnimeScope'
 import { getDisplayTitle, getOriginalTitle, getYear } from '../data/catalog'
+import { searchCatalog } from '../lib/search'
 import type { MediaItem } from '../data/catalog'
 import type { FormatFilter, StatusFilter } from './FilterDock'
 
@@ -20,9 +21,6 @@ interface Props {
   onOpen: (item: MediaItem) => void
   reduced: boolean
 }
-
-const normalize = (value: string) =>
-  value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 const shuffle = <T,>(array: T[]): T[] => {
   const copy = [...array]
@@ -55,14 +53,16 @@ export function Hero({
 
   // La ruleta respeta los filtros activos y evita repetir ganadores recientes.
   const contextual = useMemo(() => {
-    const term = normalize(query.trim())
+    const matchedIds = query.trim()
+      ? new Set(searchCatalog(pending, query).map((hit) => hit.item.id))
+      : null
     return pending.filter((item) => {
       if (format === 'Películas' && item.type !== 'Película') return false
       if (format === 'Series' && item.type !== 'Serie') return false
       if (format === 'Animes' && !['Anime', 'Película Anime', 'OVA', 'Manga'].includes(item.type)) return false
       if (status !== 'Todos' && item.status !== status) return false
       if (favoritesOnly && !favorites.includes(item.id)) return false
-      if (term && !normalize(item.title).includes(term)) return false
+      if (matchedIds && !matchedIds.has(item.id)) return false
       return true
     })
   }, [pending, format, status, query, favoritesOnly, favorites])

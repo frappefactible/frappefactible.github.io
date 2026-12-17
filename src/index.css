@@ -76,6 +76,25 @@ button { cursor: pointer; }
   to   { transform: translateX(-50%); }
 }
 
+/* --- Toasts (Sonner) --- */
+.factible-toast-surface,
+.factible-toast[data-sonner-toast] {
+  background: #0e0e12 !important;
+  border: 1px solid rgba(255, 43, 43, 0.6) !important;
+  color: #f4eee7 !important;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8), 0 0 24px -8px rgba(255, 43, 43, 0.7) !important;
+  border-radius: 0 !important;
+  font-family: 'DM Mono', monospace !important;
+  font-size: 12px !important;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 12px 14px !important;
+}
+
+.factible-toast-title { color: #f4eee7 !important; }
+.factible-toast-desc { color: #8c8781 !important; }
+.factible-toast-close { background: #ff2b2b !important; color: #08080a !important; }
+
 @keyframes fav-glow {
   0%, 100% {
     box-shadow: 0 0 12px rgba(255, 43, 43, 0.6), 0 0 0 1px rgba(255, 43, 43, 0.7);

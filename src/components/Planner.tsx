@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { animate, spring } from 'animejs'
+import { toast } from 'sonner'
 import { collectionById, getDisplayTitle, getYear } from '../data/catalog'
+import { searchCatalog } from '../lib/search'
 import type { MediaItem, PlannerEntry } from '../data/catalog'
 
 interface Props {
@@ -21,9 +23,6 @@ const formats: Array<{ value: CaptureFormat; label: string }> = [
   { value: 'story', label: '9:16' },
   { value: 'square', label: '1:1' },
 ]
-
-const normalize = (value: string) =>
-  value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 /** Carga una miniatura de forma segura para el canvas (sin contaminarlo). */
 const loadThumb = async (src: string): Promise<HTMLImageElement | null> => {
@@ -85,11 +84,10 @@ export function Planner({
 
   const captureTitle = favoritosMode ? ['MIS TITULOS', 'FAVORITOS'] : ['LO QUE AHORA', 'ESTOY VIENDO']
 
-  const results = useMemo(() => {
-    const term = normalize(query.trim())
-    if (!term) return []
-    return items.filter((item) => normalize(item.title).includes(term)).slice(0, 6)
-  }, [query, items])
+  const results = useMemo(
+    () => (query.trim() ? searchCatalog(items, query).slice(0, 6).map((hit) => hit.item) : []),
+    [query, items],
+  )
 
   const fileName = `factible-plan-${new Date().toISOString().slice(0, 10)}.png`
 
@@ -254,7 +252,10 @@ export function Planner({
     setBusy(true)
     try {
       const blob = await getBlob(captureFormat)
-      if (blob) saveBlob(blob)
+      if (blob) {
+        saveBlob(blob)
+        toast('Captura descargada', { description: 'Lista para compartir.' })
+      }
     } finally {
       setBusy(false)
     }
@@ -271,6 +272,7 @@ export function Planner({
     ].join('\n')
     try {
       await navigator.clipboard.writeText(text)
+      toast('Lista copiada al portapapeles')
     } catch {
       const area = document.createElement('textarea')
       area.value = text
@@ -278,6 +280,7 @@ export function Planner({
       area.select()
       document.execCommand('copy')
       area.remove()
+      toast('Lista copiada al portapapeles')
     }
   }
 
@@ -303,15 +306,21 @@ export function Planner({
 
         <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-[0.9fr_1.1fr]">
           <div className="min-w-0 border border-white/10 bg-ink p-5">
-            <div className="mono text-muted">AÑADIR UN TÍTULO</div>
+            <div className="mono text-muted">
+              {favoritosMode ? 'MARCA TUS FAVORITOS' : 'AÑADIR UN TÍTULO'}
+            </div>
             <label className="mt-3 flex items-center gap-2 border border-white/15 bg-white/5 px-3 py-3 focus-within:border-neon">
               <span className="mono text-neon">⌕</span>
               <input
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="BUSCA POR TÍTULO…"
-                aria-label="Buscar título para añadir al plan"
+                placeholder={favoritosMode ? 'BUSCA Y MARCA CON ♥…' : 'BUSCA POR TÍTULO…'}
+                aria-label={
+                  favoritosMode
+                    ? 'Buscar título para marcar como favorito'
+                    : 'Buscar título para añadir al plan'
+                }
                 className="w-full min-w-0 bg-transparent mono text-bone placeholder:text-muted/70 focus:outline-none"
               />
             </label>
@@ -322,7 +331,9 @@ export function Planner({
                   <p className="mono py-4 text-muted">SIN RESULTADOS</p>
                 ) : (
                   results.map((item) => {
-                    const already = planner.some((entry) => entry.id === item.id)
+                    const already = favoritosMode
+                      ? favorites.includes(item.id)
+                      : planner.some((entry) => entry.id === item.id)
                     return (
                       <div key={item.id} className="flex items-center gap-3 bg-white/[0.03] p-2">
                         <img src={item.imageUrl} alt="" className="h-14 w-10 shrink-0 object-cover" loading="lazy" />
@@ -332,12 +343,18 @@ export function Planner({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onAdd(item.id)}
+                          onClick={() =>
+                            favoritosMode ? onToggleFavorite(item.id) : onAdd(item.id)
+                          }
                           disabled={already}
-                          aria-label={`Añadir ${getDisplayTitle(item)} al plan`}
+                          aria-label={
+                            favoritosMode
+                              ? `Marcar ${getDisplayTitle(item)} como favorito`
+                              : `Añadir ${getDisplayTitle(item)} al plan`
+                          }
                           className="grid h-9 w-9 shrink-0 place-items-center border border-neon text-neon transition-colors hover:bg-neon hover:text-ink disabled:cursor-default disabled:border-white/15 disabled:text-muted/50 disabled:hover:bg-transparent"
                         >
-                          {already ? '✓' : '+'}
+                          {already ? '✓' : favoritosMode ? '♥' : '+'}
                         </button>
                       </div>
                     )
@@ -346,8 +363,9 @@ export function Planner({
               </div>
             ) : (
               <p className="mono mt-4 leading-relaxed text-muted">
-                Escribe un nombre y aparecerán coincidencias del archivo. También puedes
-                añadir desde la ficha de cada título.
+                {favoritosMode
+                  ? 'Escribe un nombre y pulsa ♥ para añadirlo a tus favoritos.'
+                  : 'Escribe un nombre y aparecerán coincidencias del archivo. También puedes añadir desde la ficha de cada título.'}
               </p>
             )}
           </div>
@@ -510,7 +528,10 @@ export function Planner({
               {chosen.length > 0 && !favoritosMode && (
                 <button
                   type="button"
-                  onClick={() => [...chosen].forEach((row) => onRemove(row.entry.id))}
+                  onClick={() => {
+                    [...chosen].forEach((row) => onRemove(row.entry.id))
+                    toast('Plan vaciado')
+                  }}
                   className="border border-white/25 px-5 py-3 mono text-muted transition-colors hover:border-neon hover:text-neon"
                 >
                   VACIAR LISTA

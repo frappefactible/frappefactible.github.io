@@ -8,9 +8,10 @@ interface Props {
   visible: boolean
   onOpen: (item: MediaItem) => void
   onToggleFavorite: (id: number) => void
+  onToggleSeen: (id: number) => void
 }
 
-export function MediaCard({ item, favorite, visible, onOpen, onToggleFavorite }: Props) {
+export function MediaCard({ item, favorite, visible, onOpen, onToggleFavorite, onToggleSeen }: Props) {
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const collection = collectionById[item.collection]
@@ -63,6 +64,22 @@ export function MediaCard({ item, favorite, visible, onOpen, onToggleFavorite }:
       <span className="pointer-events-none absolute left-2 top-2 z-10 mono text-white/70">
         #{String(item.id).padStart(3, '0')}
       </span>
+
+      <button
+        type="button"
+        onClick={() => onToggleSeen(item.id)}
+        aria-label={
+          item.status === 'Visto' ? 'Marcar como pendiente' : 'Marcar como visto'
+        }
+        title={item.status === 'Visto' ? 'Marcar como pendiente' : 'Marcar como visto'}
+        className={`absolute bottom-2 right-2 z-[4] grid h-8 w-8 place-items-center border text-sm transition-colors ${
+          item.status === 'Visto'
+            ? 'border-bone bg-bone/15 text-bone'
+            : 'border-white/20 bg-ink/60 text-white/60 hover:border-bone hover:text-bone'
+        }`}
+      >
+        {item.status === 'Visto' ? '↺' : '✓'}
+      </button>
 
       <button
         type="button"

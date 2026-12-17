@@ -11,6 +11,7 @@ interface Props {
   favorites: number[]
   onOpen: (item: MediaItem) => void
   onToggleFavorite: (id: number) => void
+  onToggleSeen: (id: number) => void
   reduced: boolean
 }
 
@@ -21,6 +22,7 @@ export function MediaGrid({
   favorites,
   onOpen,
   onToggleFavorite,
+  onToggleSeen,
   reduced,
 }: Props) {
   const gridRef = useRef<HTMLDivElement>(null)
@@ -78,6 +80,7 @@ export function MediaGrid({
           favorite={favorites.includes(item.id)}
           onOpen={onOpen}
           onToggleFavorite={onToggleFavorite}
+          onToggleSeen={onToggleSeen}
         />
       ))}
     </div>
