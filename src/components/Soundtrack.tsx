@@ -324,7 +324,8 @@ export function Soundtrack({
               </button>
             </div>
             <p className="mono mt-3 text-muted/70">
-              Solo enlaces públicos · sin iniciar sesión · guardado en tu navegador.
+              Pega el link tal cual (mayúsculas, /intl-…/ o spotify.link también funcionan) ·
+              sin iniciar sesión · guardado en tu navegador.
             </p>
 
             <div className="mt-5 flex flex-wrap gap-1.5">

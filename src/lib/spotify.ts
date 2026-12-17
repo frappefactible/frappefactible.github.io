@@ -18,25 +18,49 @@ export interface SpotifyPreview {
   embedUrl: string
 }
 
-const VALID_HOSTS = ['open.spotify.com', 'www.open.spotify.com', 'spotify.link']
 const memoryCache = new Map<string, SpotifyPreview>()
+const LINK_RE = /(https?:\/\/[^\s"'<>]+|open\.spotify\.com\/[^\s"'<>]+|spotify\.link\/[^\s"'<>]+)/i
+const VALID_KINDS = ['track', 'album', 'artist', 'episode', 'show']
 
-/** Acepta URLs de open.spotify.com y spotify.link, y extrae un embed seguro. */
+/**
+ * Acepta enlaces de Spotify tal como los copia la app:
+ * mayúsculas, prefijos de idioma (/intl-es/), /embed/, short links y
+ * texto alrededor del enlace ("Escucha esto: https://…").
+ */
 export const parseSpotifyUrl = (raw: string): string | null => {
+  if (!raw?.trim()) return null
+  const candidate = raw.trim().match(LINK_RE)?.[1] ?? raw.trim()
+
+  let url: URL
   try {
-    const url = new URL(raw.trim())
-    const protocol = url.protocol === 'https:' ? 'https:' : url.protocol === 'http:' ? 'http:' : null
-    if (!protocol || !VALID_HOSTS.includes(url.hostname)) return null
-
-    const segments = url.pathname.split('/').filter(Boolean)
-    if (url.hostname === 'spotify.link') return url.toString()
-
-    const kind = segments[0]
-    if (!['track', 'album', 'artist'].includes(kind) || !segments[1]) return null
-    return `https://open.spotify.com/${kind}/${encodeURIComponent(segments[1])}`
+    url = new URL(/^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`)
   } catch {
     return null
   }
+
+  const host = url.hostname.toLowerCase().replace(/^www\./, '')
+  if (host === 'spotify.link') {
+    return `https://spotify.link${url.pathname}${url.search}`
+  }
+  if (host !== 'open.spotify.com') return null
+
+  let segments: string[]
+  try {
+    segments = url.pathname.split('/').filter(Boolean).map((part) => decodeURIComponent(part))
+  } catch {
+    return null
+  }
+
+  // Spotify localiza sus enlaces: /intl-es/track/..., /intl-ja/album/...
+  while (segments[0] && /^intl(?:-[a-z0-9]+)?$/i.test(segments[0])) segments = segments.slice(1)
+
+  const first = (segments[0] ?? '').toLowerCase()
+  const isEmbed = first === 'embed'
+  const kind = (isEmbed ? segments[1] ?? '' : first).toLowerCase()
+  const id = segments[isEmbed ? 2 : 1]
+
+  if (!VALID_KINDS.includes(kind) || !id) return null
+  return `https://open.spotify.com/${kind}/${encodeURIComponent(id)}`
 }
 
 const inferKind = (pathname: string): TrackKind => {
@@ -58,10 +82,23 @@ export const fetchSpotifyPreview = async (rawUrl: string): Promise<SpotifyPrevie
   const cached = memoryCache.get(canonical)
   if (cached) return cached
 
-  const response = await fetch(
-    `https://open.spotify.com/oembed?url=${encodeURIComponent(canonical)}`,
-    { mode: 'cors' },
-  )
+  const canonicalUrl = new URL(canonical)
+  if (canonicalUrl.hostname === 'open.spotify.com') {
+    const id = canonicalUrl.pathname.split('/').filter(Boolean).pop() ?? ''
+    if (!/^[A-Za-z0-9]{20,24}$/.test(id)) {
+      throw new Error('Ese ID de Spotify no es válido. Copia el enlace completo desde la app.')
+    }
+  }
+
+  let response: Response
+  try {
+    response = await fetch(
+      `https://open.spotify.com/oembed?url=${encodeURIComponent(canonical)}`,
+      { mode: 'cors' },
+    )
+  } catch {
+    throw new Error('No pude conectar con Spotify. Revisa tu conexión e inténtalo de nuevo.')
+  }
   if (!response.ok) throw new Error('No pude leer ese enlace de Spotify.')
 
   const data = (await response.json()) as OEmbedResponse
