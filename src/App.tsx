@@ -4,6 +4,7 @@ import { Flip } from './lib/gsap'
 import { searchCatalog } from './lib/search'
 import { catalog, getDisplayTitle, getYear } from './data/catalog'
 import type { ItemOverride, MediaItem, MediaStatus, PlannerEntry, SortMode } from './data/catalog'
+import type { Track } from './data/tracks'
 import { usePersistentState } from './hooks/usePersistentState'
 import { useReducedMotion } from './hooks/useReducedMotion'
 import { useLenis } from './hooks/useLenis'
@@ -18,6 +19,7 @@ import { TicketModal } from './components/TicketModal'
 import { StatsSection } from './components/StatsSection'
 import { Planner } from './components/Planner'
 import { Stickers } from './components/Stickers'
+import { Soundtrack } from './components/Soundtrack'
 import { DataBackup } from './components/DataBackup'
 import type { BackupData } from './components/DataBackup'
 
@@ -118,6 +120,7 @@ export default function App() {
   const [overrides, setOverrides] = usePersistentState<Overrides>('factible:overrides:v1', {})
   const [sort, setSort] = usePersistentState<SortMode>('factible:sort:v1', initialUrl.orden ?? 'archivo')
   const [history, setHistory] = usePersistentState<number[]>('factible:roulette-history:v1', [])
+  const [tracks, setTracks] = usePersistentState<Track[]>('factible:tracks:v1', [])
 
   useEffect(() => {
     if (initialUrl.orden) setSort(initialUrl.orden)
@@ -331,6 +334,34 @@ export default function App() {
     [setPlanner],
   )
 
+  const addTrack = useCallback(
+    (track: Track) => setTracks((previous) => [...previous, track]),
+    [setTracks],
+  )
+
+  const removeTrack = useCallback(
+    (id: string) => setTracks((previous) => previous.filter((track) => track.id !== id)),
+    [setTracks],
+  )
+
+  const changeTrackNote = useCallback(
+    (id: string, note: string) =>
+      setTracks((previous) =>
+        previous.map((track) => (track.id === id ? { ...track, note } : track)),
+      ),
+    [setTracks],
+  )
+
+  const favoriteTrack = useCallback(
+    (id: string) =>
+      setTracks((previous) =>
+        previous.map((track) =>
+          track.id === id ? { ...track, favorite: !track.favorite } : track,
+        ),
+      ),
+    [setTracks],
+  )
+
   const onRouletteWin = useCallback(
     (id: number) => {
       setHistory((previous) => [...previous.filter((value) => value !== id), id].slice(-5))
@@ -346,7 +377,7 @@ export default function App() {
     setFavoritesOnly(false)
   }
 
-  const backupData: LocalData = { favorites, planner, overrides, sort, history }
+  const backupData: LocalData & { tracks: Track[] } = { favorites, planner, overrides, sort, history, tracks }
 
   const importBackup = (data: LocalData) => {
     captureFlip()
@@ -355,6 +386,8 @@ export default function App() {
     setOverrides(data.overrides)
     setSort(data.sort)
     setHistory(data.history)
+    const importedTracks = (data as unknown as { tracks?: unknown }).tracks
+    if (Array.isArray(importedTracks)) setTracks(importedTracks as Track[])
     toast('Datos restaurados', { description: 'Tu respaldo se aplicó correctamente.' })
   }
 
@@ -365,6 +398,7 @@ export default function App() {
     setOverrides({})
     setSort('archivo')
     setHistory([])
+    setTracks([])
     toast('Datos reiniciados')
   }
 
@@ -375,7 +409,12 @@ export default function App() {
     <div className="min-h-screen bg-ink text-bone">
       {booting && <Preloader reduced={reduced} onDone={() => setBooting(false)} />}
 
-      <SiteHeader total={items.length} favorites={favorites.length} seen={seenCount} />
+      <SiteHeader
+        total={items.length}
+        favorites={favorites.length}
+        seen={seenCount}
+        tracks={tracks.length}
+      />
 
       <main>
         <Hero
@@ -472,6 +511,15 @@ export default function App() {
           favorites={favorites}
           onToggleFavorite={toggleFavorite}
           onOpen={(item) => setSelectedId(item.id)}
+        />
+
+        <Soundtrack
+          tracks={tracks}
+          onAdd={addTrack}
+          onRemove={removeTrack}
+          onNote={changeTrackNote}
+          onFavorite={favoriteTrack}
+          reduced={reduced}
         />
 
         <StatsSection items={items} favorites={favorites.length} reduced={reduced} />
