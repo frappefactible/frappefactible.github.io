@@ -76,8 +76,13 @@ const extractEmbedUrl = (html: string): string | null => {
 
 /** Consulta la oEmbed pública de Spotify: sin token, sin backend. */
 export const fetchSpotifyPreview = async (rawUrl: string): Promise<SpotifyPreview> => {
-  const canonical = parseSpotifyUrl(rawUrl)
-  if (!canonical) throw new Error('Ese enlace no parece de Spotify.')
+  const parsed = parseSpotifyUrl(rawUrl)
+  if (!parsed) throw new Error('Ese enlace no parece de Spotify.')
+
+  if (parsed.includes('spotify.link')) {
+    throw new Error('Los enlaces cortos spotify.link no se pueden leer desde el navegador. Usa el enlace completo open.spotify.com.')
+  }
+  const canonical = parsed
 
   const cached = memoryCache.get(canonical)
   if (cached) return cached
@@ -105,11 +110,11 @@ export const fetchSpotifyPreview = async (rawUrl: string): Promise<SpotifyPrevie
   const embedUrl = extractEmbedUrl(data.html)
   if (!embedUrl) throw new Error('Spotify no devolvió un reproductor válido.')
 
-  const parsed = new URL(canonical)
+  const canonicalParsed = new URL(canonical)
   const preview: SpotifyPreview = {
     id: getTrackId(canonical),
     url: canonical,
-    kind: inferKind(parsed.pathname),
+    kind: inferKind(canonicalParsed.pathname),
     title: (data.title || 'Sin título').trim(),
     artist: '',
     coverUrl: data.thumbnail_url ?? '',
@@ -119,7 +124,3 @@ export const fetchSpotifyPreview = async (rawUrl: string): Promise<SpotifyPrevie
   return preview
 }
 
-export const parseCoverFromSrcset = (srcset: string): string | null => {
-  const parts = srcset.split(',').map((part) => part.trim().split(' ')[0])
-  return parts.at(-1) ?? null
-}

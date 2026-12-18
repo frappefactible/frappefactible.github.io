@@ -49,8 +49,12 @@ const loadCover = (url: string): Promise<HTMLImageElement | null> =>
     image.src = url
   })
 
-const loadCovers = async (urls: string[]): Promise<Array<HTMLImageElement | null>> => {
+const loadCovers = async (
+  urls: string[],
+  onMissing?: (count: number) => void,
+): Promise<Array<HTMLImageElement | null>> => {
   const result: Array<HTMLImageElement | null> = []
+  let missing = 0
   for (const url of urls) {
     let image: HTMLImageElement | null = null
     try {
@@ -63,8 +67,12 @@ const loadCovers = async (urls: string[]): Promise<Array<HTMLImageElement | null
     } catch {
       // Se prueba la URL directa.
     }
-    result.push(image ?? (await loadCover(`${url}${url.includes('?') ? '&' : '?'}__c=${Date.now()}`)))
+    const cover =
+      image ?? (await loadCover(`${url}${url.includes('?') ? '&' : '?'}__c=${Date.now()}`))
+    if (!cover) missing++
+    result.push(cover)
   }
+  if (missing && onMissing) onMissing(missing)
   return result
 }
 
@@ -258,7 +266,13 @@ export function Soundtrack({
         ctx.fillText('FACTIBLE · CARTELERA', 48, 124)
       }
 
-      const covers = await loadCovers(collageSelection.map((track) => track.coverUrl))
+      let missingCovers = 0
+      const covers = await loadCovers(
+        collageSelection.map((track) => track.coverUrl),
+        (count) => {
+          missingCovers = count
+        },
+      )
       Array.from({ length: cells }).forEach((_, index) => {
         const x = offsetX + pad + (index % size) * (cell + gap)
         const y = offsetY + pad + Math.floor(index / size) * (cell + gap)
@@ -318,7 +332,11 @@ export function Soundtrack({
       link.download = `factible-soundtrack-${size}x${size}-${captureFormat}.png`
       link.click()
       URL.revokeObjectURL(link.href)
-      toast('Collage descargado', { description: `${cells} portadas · ${style === 'vinilo' ? 'vinilo' : 'cartel'}` })
+      toast('Collage descargado', {
+        description: missingCovers
+          ? `${missingCovers} carátula(s) no disponible(s): se dejaron en blanco.`
+          : `${cells} portadas · ${style === 'vinilo' ? 'vinilo' : 'cartel'}`,
+      })
     } finally {
       setBusy(false)
     }

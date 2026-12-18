@@ -1,6 +1,12 @@
 /* Service worker de FACTIBLE: cachea solo recursos del propio sitio. */
-const SHELL = 'factible-shell-v3';
-const CORE = ['/', '/index.html', '/logos/factible_logo1.png'];
+const SHELL = 'factible-shell-v4';
+const CORE = [
+  '/',
+  '/index.html',
+  '/logos/factible_logo1.png',
+  '/logos/factible_script.png',
+  '/robots.txt',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
