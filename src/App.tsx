@@ -4,7 +4,7 @@ import { Flip } from './lib/gsap'
 import { searchCatalog } from './lib/search'
 import { catalog, getDisplayTitle, getYear } from './data/catalog'
 import type { ItemOverride, MediaItem, MediaStatus, PlannerEntry, SortMode } from './data/catalog'
-import type { Track } from './data/tracks'
+import type { Track, TrackKind } from './data/tracks'
 import { usePersistentState } from './hooks/usePersistentState'
 import { useReducedMotion } from './hooks/useReducedMotion'
 import { useLenis } from './hooks/useLenis'
@@ -39,6 +39,7 @@ const readUrl = () => {
     orden?: SortMode
     vista?: ViewMode
     ficha?: number
+    soundtrack?: string[]
   } = {}
   if (typeof window === 'undefined') return result
   const params = new URLSearchParams(window.location.search)
@@ -57,6 +58,8 @@ const readUrl = () => {
   if (vista === 'grid' || vista === 'list') result.vista = vista
   const ficha = window.location.hash.match(/^#ficha-(\d+)$/)
   if (ficha) result.ficha = Number(ficha[1])
+  const soundtrack = params.get('soundtrack')
+  if (soundtrack) result.soundtrack = soundtrack.split(',').filter(Boolean).slice(0, 25)
   return result
 }
 
@@ -334,6 +337,14 @@ export default function App() {
     [setPlanner],
   )
 
+  const changeTrackKind = useCallback(
+    (id: string, kind: TrackKind) =>
+      setTracks((previous) =>
+        previous.map((track) => (track.id === id ? { ...track, kind } : track)),
+      ),
+    [setTracks],
+  )
+
   const addTrack = useCallback(
     (track: Track) => setTracks((previous) => [...previous, track]),
     [setTracks],
@@ -519,6 +530,8 @@ export default function App() {
           onRemove={removeTrack}
           onNote={changeTrackNote}
           onFavorite={favoriteTrack}
+          onKind={changeTrackKind}
+          initialSelection={initialUrl.soundtrack}
           reduced={reduced}
         />
 

@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import { TRACK_KINDS, kindLabel } from '../data/tracks'
 import type { Track, TrackKind } from '../data/tracks'
 import { fetchSpotifyPreview, parseSpotifyUrl } from '../lib/spotify'
+import { TrackTicket } from './TrackTicket'
 
 interface Props {
   tracks: Track[]
@@ -20,10 +21,13 @@ interface Props {
   onRemove: (id: string) => void
   onNote: (id: string, note: string) => void
   onFavorite: (id: string) => void
+  onKind: (id: string, kind: TrackKind) => void
+  initialSelection?: string[]
   reduced: boolean
 }
 
 type GridSize = 3 | 4 | 5
+type CaptureFormat = 'square' | 'story'
 type CollageStyle = 'cartel' | 'vinilo'
 
 const SIZES: GridSize[] = [3, 4, 5]
@@ -70,6 +74,8 @@ export function Soundtrack({
   onRemove,
   onNote,
   onFavorite,
+  onKind,
+  initialSelection,
   reduced,
 }: Props) {
   const root = useRef<HTMLElement>(null)
@@ -81,7 +87,13 @@ export function Soundtrack({
   const [size, setSize] = useState<GridSize>(3)
   const [style, setStyle] = useState<CollageStyle>('cartel')
   const [busy, setBusy] = useState(false)
-  const [playing, setPlaying] = useState<string | null>(null)
+  const [openTrack, setOpenTrack] = useState<string | null>(null)
+  const [captureFormat, setCaptureFormat] = useState<CaptureFormat>('square')
+  const [selectionOverrides, setSelectionOverrides] = useState<string[] | null>(
+    initialSelection ?? null,
+  )
+
+  const selectedTrack = tracks.find((track) => track.id === openTrack) ?? null
 
   const filtered = useMemo(
     () => (filter === 'Todos' ? tracks : tracks.filter((track) => track.kind === filter)),
@@ -96,10 +108,26 @@ export function Soundtrack({
     [tracks],
   )
 
-  const collageSelection = useMemo(
-    () => [...tracks].sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.addedAt - a.addedAt).slice(0, size * size),
-    [tracks, size],
-  )
+  const topArtist = useMemo(() => {
+    const counts = new Map<string, number>()
+    tracks.forEach((track) => {
+      const name = track.artist.trim()
+      if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+    })
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  }, [tracks])
+
+  const collageSelection = useMemo(() => {
+    if (selectionOverrides?.length) {
+      const ordered = selectionOverrides
+        .map((id) => tracks.find((track) => track.id === id))
+        .filter((track): track is Track => Boolean(track))
+      return ordered.slice(0, size * size)
+    }
+    return [...tracks]
+      .sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.addedAt - a.addedAt)
+      .slice(0, size * size)
+  }, [tracks, size, selectionOverrides])
 
   useEffect(() => {
     if (reduced || !root.current) return
@@ -200,27 +228,40 @@ export function Soundtrack({
       await document.fonts.ready
       const canvas = document.createElement('canvas')
       const cells = size * size
-      const side = size === 5 ? 1080 : 1080
+      const width = 1080
+      const height = captureFormat === 'story' ? 1920 : 1080
+      const gridSide = captureFormat === 'story' ? width - 120 : width
+      const offsetX = (width - gridSide) / 2
+      const offsetY = captureFormat === 'story' ? 150 : 0
       const pad = size === 5 ? 22 : 34
       const gap = size === 5 ? 10 : 16
-      const cell = (side - pad * 2 - gap * (size - 1)) / size
-      canvas.width = side
-      canvas.height = side
+      const cell = (gridSide - pad * 2 - gap * (size - 1)) / size
+      canvas.width = width
+      canvas.height = height
       const ctx = canvas.getContext('2d')
       if (!ctx) return
 
       ctx.fillStyle = '#08080a'
-      ctx.fillRect(0, 0, side, side)
-      const glow = ctx.createRadialGradient(side / 2, side / 2, 40, side / 2, side / 2, side)
+      ctx.fillRect(0, 0, width, height)
+      const glow = ctx.createRadialGradient(width / 2, height / 2, 40, width / 2, height / 2, height)
       glow.addColorStop(0, 'rgba(255,43,43,0.16)')
       glow.addColorStop(1, 'rgba(255,43,43,0)')
       ctx.fillStyle = glow
-      ctx.fillRect(0, 0, side, side)
+      ctx.fillRect(0, 0, width, height)
+
+      if (captureFormat === 'story') {
+        ctx.fillStyle = '#f4eee7'
+        ctx.font = '400 62px Anton, Impact, sans-serif'
+        ctx.fillText('MI SOUNDTRACK', 48, 96)
+        ctx.fillStyle = '#ff2b2b'
+        ctx.font = '500 18px "DM Mono", monospace'
+        ctx.fillText('FACTIBLE · CARTELERA', 48, 124)
+      }
 
       const covers = await loadCovers(collageSelection.map((track) => track.coverUrl))
       Array.from({ length: cells }).forEach((_, index) => {
-        const x = pad + (index % size) * (cell + gap)
-        const y = pad + Math.floor(index / size) * (cell + gap)
+        const x = offsetX + pad + (index % size) * (cell + gap)
+        const y = offsetY + pad + Math.floor(index / size) * (cell + gap)
         const track = collageSelection[index]
         const image = covers[index]
 
@@ -265,16 +306,16 @@ export function Soundtrack({
 
       ctx.fillStyle = '#ff2b2b'
       ctx.font = '500 13px "DM Mono", monospace'
-      ctx.fillText('FACTIBLE · MI SOUNDTRACK', pad, side - 8)
+      ctx.fillText('FACTIBLE · MI SOUNDTRACK', offsetX + pad, height - 22)
       ctx.textAlign = 'right'
-      ctx.fillText('frappefactible.github.io', side - pad, side - 8)
+      ctx.fillText('frappefactible.github.io', width - offsetX - pad, height - 22)
       ctx.textAlign = 'left'
 
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
       if (!blob) return
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
-      link.download = `factible-soundtrack-${size}x${size}.png`
+      link.download = `factible-soundtrack-${size}x${size}-${captureFormat}.png`
       link.click()
       URL.revokeObjectURL(link.href)
       toast('Collage descargado', { description: `${cells} portadas · ${style === 'vinilo' ? 'vinilo' : 'cartel'}` })
@@ -323,7 +364,7 @@ export function Soundtrack({
                 {loading ? '…' : '+ AÑADIR'}
               </button>
             </div>
-            <p className="mono mt-3 text-muted/70">
+            <p className="mono mt-3 text-muted">
               Pega el link tal cual (mayúsculas, /intl-…/ o spotify.link también funcionan) ·
               sin iniciar sesión · guardado en tu navegador.
             </p>
@@ -346,6 +387,24 @@ export function Soundtrack({
               ))}
             </div>
 
+            {tracks.length > 0 && (
+              <div className="mt-5 grid gap-px border border-white/10 bg-white/10 sm:grid-cols-3">
+                {[
+                  ['TÍTULOS', tracks.length.toString()],
+                  ['FAVORITOS', tracks.filter((track) => track.favorite).length.toString()],
+                  [
+                    'ARTISTA TOP',
+                    topArtist ?? '—',
+                  ],
+                ].map(([label, value]) => (
+                  <div key={label} className="bg-ink p-3">
+                    <div className="mono text-muted">{label}</div>
+                    <div className="display mt-1 truncate text-xl leading-none text-bone">{value}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="soundtrack-list mt-4 max-h-[520px] space-y-2 overflow-y-auto pr-1">
               {filtered.length === 0 ? (
                 <div className="border border-dashed border-white/15 py-12 text-center">
@@ -362,8 +421,9 @@ export function Soundtrack({
                     <div className="min-w-0 flex-1">
                       <button
                         type="button"
-                        onClick={() => setPlaying(playing === track.id ? null : track.id)}
+                        onClick={() => setOpenTrack(track.id)}
                         className="block w-full truncate text-left text-sm text-bone hover:text-neon"
+                        title={`Abrir ficha de ${track.title}`}
                       >
                         {track.title}
                       </button>
@@ -377,17 +437,6 @@ export function Soundtrack({
                         aria-label={`Nota para ${track.title}`}
                         className="mt-1 w-full border-b border-white/10 bg-transparent pb-0.5 mono text-xs text-bone placeholder:text-muted/60 focus:border-neon focus:outline-none"
                       />
-                      {playing === track.id && (
-                        <iframe
-                          title={`Reproductor de ${track.title}`}
-                          src={track.embedUrl}
-                          width="100%"
-                          height="80"
-                          frameBorder="0"
-                          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                          className="mt-2"
-                        />
-                      )}
                     </div>
                     <button
                       type="button"
@@ -435,7 +484,7 @@ export function Soundtrack({
               </div>
             </div>
 
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               {(['cartel', 'vinilo'] as CollageStyle[]).map((option) => (
                 <button
                   key={option}
@@ -447,6 +496,22 @@ export function Soundtrack({
                   }`}
                 >
                   {option === 'cartel' ? '▦ CARTEL' : '◯ VINILO'}
+                </button>
+              ))}
+              <span className="mx-1 hidden w-px bg-white/15 sm:block" />
+              {(['square', 'story'] as CaptureFormat[]).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setCaptureFormat(option)}
+                  aria-pressed={captureFormat === option}
+                  className={`border px-3 py-2 mono ${
+                    captureFormat === option
+                      ? 'border-bone/60 bg-bone/10 text-bone'
+                      : 'border-white/15 text-muted'
+                  }`}
+                >
+                  {option === 'square' ? '1:1' : '9:16'}
                 </button>
               ))}
             </div>
@@ -490,12 +555,50 @@ export function Soundtrack({
             >
               {busy ? 'GENERANDO…' : '↓ DESCARGAR COLLAGE'}
             </button>
-            <p className="mono mt-3 text-muted/70">
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const params = new URLSearchParams(window.location.search)
+                  params.set('soundtrack', collageSelection.map((track) => track.id).join(','))
+                  window.history.replaceState(null, '', `${window.location.pathname}?${params}`)
+                  navigator.clipboard
+                    ?.writeText(window.location.href)
+                    .then(() => toast('Enlace del collage copiado'))
+                    .catch(() => toast('Enlace listo en la barra de direcciones'))
+                }}
+                className="border border-white/25 px-4 py-2.5 mono text-muted transition-colors hover:border-neon hover:text-neon"
+              >
+                ⧉ COPIAR ENLACE DEL COLLAGE
+              </button>
+              {selectionOverrides && (
+                <button
+                  type="button"
+                  onClick={() => setSelectionOverrides(null)}
+                  className="mono text-muted underline decoration-neon underline-offset-4 hover:text-neon"
+                >
+                  USAR MIS FAVORITOS
+                </button>
+              )}
+            </div>
+            <p className="mono mt-3 text-muted">
               Arrastra las portadas para reordenar · el collage usa tus favoritos primero.
             </p>
           </div>
         </div>
       </div>
+
+      {selectedTrack && (
+        <TrackTicket
+          track={selectedTrack}
+          reduced={reduced}
+          onClose={() => setOpenTrack(null)}
+          onNote={onNote}
+          onKind={onKind}
+          onFavorite={onFavorite}
+          onRemove={onRemove}
+        />
+      )}
     </section>
   )
 }
