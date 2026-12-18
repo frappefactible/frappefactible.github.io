@@ -76,6 +76,27 @@ button { cursor: pointer; }
   to   { transform: translateX(-50%); }
 }
 
+/* --- Modo proyección: pantalla grande, sin distracciones --- */
+.projection-mode .film-grain::after,
+.projection-mode .ticker-mask,
+.projection-mode footer {
+  display: none !important;
+}
+
+.projection-mode h1,
+.projection-mode h2 {
+  font-size: 1.28em !important;
+}
+
+.projection-mode .poster-card h3,
+.projection-mode .ticket h2 {
+  font-size: 1.35em !important;
+}
+
+.projection-mode header {
+  background: #08080a !important;
+}
+
 /* --- Toasts (Sonner) --- */
 .factible-toast-surface,
 .factible-toast[data-sonner-toast] {

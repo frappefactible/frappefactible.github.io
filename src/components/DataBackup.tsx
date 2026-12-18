@@ -9,7 +9,10 @@ export interface BackupData {
   planner: PlannerEntry[]
   overrides: Record<number, Partial<Pick<MediaItem, 'status' | 'note'>>>
   sort: SortMode
+  view: 'grid' | 'list'
+  projection: boolean
   history: number[]
+  tracks: unknown[]
 }
 
 interface Props {
@@ -51,7 +54,10 @@ export function DataBackup({ data, onImport, onReset }: Props) {
         planner: Array.isArray(parsed.planner) ? parsed.planner : [],
         overrides: parsed.overrides ?? {},
         sort: parsed.sort ?? 'archivo',
+        view: parsed.view === 'list' ? 'list' : 'grid',
+        projection: Boolean(parsed.projection),
         history: Array.isArray(parsed.history) ? parsed.history : [],
+        tracks: Array.isArray(parsed.tracks) ? parsed.tracks : [],
       })
       setMessage('Datos restaurados.')
     } catch {

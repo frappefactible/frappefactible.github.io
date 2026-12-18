@@ -113,6 +113,8 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<number | null>(initialUrl.ficha ?? null)
   const [view, setView] = useState<ViewMode>(initialUrl.vista ?? 'grid')
   const [showTop, setShowTop] = useState(false)
+  const [projection, setProjection] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
   const [favorites, setFavorites] = usePersistentState<number[]>('factible:favorites:v1', [])
   const [planner, setPlanner] = usePersistentState<PlannerEntry[]>(
@@ -128,6 +130,55 @@ export default function App() {
   useEffect(() => {
     if (initialUrl.orden) setSort(initialUrl.orden)
   }, [initialUrl.orden, setSort])
+
+  // "Seguir donde lo dejé": restaura filtros y posición solo si la URL no los define.
+  const sessionRestored = useRef(false)
+  useEffect(() => {
+    if (sessionRestored.current) return
+    sessionRestored.current = true
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem('factible:session:v1') || 'null') as {
+        format?: FormatFilter
+        status?: StatusFilter
+        query?: string
+        sort?: SortMode
+        view?: ViewMode
+        scrollY?: number
+      } | null
+      if (!saved) return
+      if (!initialUrl.tipo && saved.format) setFormat(saved.format)
+      if (!initialUrl.estado && saved.status) setStatus(saved.status)
+      if (!initialUrl.buscar && saved.query !== undefined) setQuery(saved.query)
+      if (!initialUrl.orden && saved.sort) setSort(saved.sort)
+      if (!initialUrl.vista && saved.view) setView(saved.view)
+      if (typeof saved.scrollY === 'number' && saved.scrollY > 0 && !initialUrl.ficha) {
+        window.scrollTo({ top: saved.scrollY, behavior: 'auto' })
+      }
+    } catch {
+      // Sesión no disponible: se empieza limpio.
+    }
+  }, [initialUrl])
+
+  useEffect(() => {
+    const save = () => {
+      try {
+        window.sessionStorage.setItem(
+          'factible:session:v1',
+          JSON.stringify({ format, status, query, sort, view, scrollY: Math.round(window.scrollY) }),
+        )
+      } catch {
+        // Almacenamiento bloqueado: no es crítico.
+      }
+    }
+    save()
+    window.addEventListener('scroll', save, { passive: true })
+    window.addEventListener('pagehide', save)
+    return () => {
+      save()
+      window.removeEventListener('scroll', save)
+      window.removeEventListener('pagehide', save)
+    }
+  }, [format, status, query, sort, view])
 
   const searchRef = useRef<HTMLInputElement>(null)
   const spinRef = useRef<(() => void) | null>(null)
@@ -188,6 +239,12 @@ export default function App() {
       if (event.key === '/') {
         event.preventDefault()
         searchRef.current?.focus()
+      } else if (event.key === '?') {
+        event.preventDefault()
+        setShortcutsOpen((open) => !open)
+      } else if (event.key.toLowerCase() === 'p') {
+        event.preventDefault()
+        setProjection((active) => !active)
       } else if (event.key.toLowerCase() === 'r') {
         event.preventDefault()
         spinRef.current?.()
@@ -196,6 +253,11 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [selectedId])
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('projection-mode', projection)
+    return () => document.documentElement.classList.remove('projection-mode')
+  }, [projection])
 
   // La URL refleja siempre los filtros y la ficha abierta: se puede compartir.
   useEffect(() => {
@@ -225,6 +287,14 @@ export default function App() {
       setSelectedId(url.ficha ?? null)
       if (url.orden) setSort(url.orden)
       if (url.vista) setView(url.vista)
+      try {
+        const saved = JSON.parse(window.sessionStorage.getItem('factible:session:v1') || 'null') as {
+          view?: ViewMode
+        } | null
+        if (saved?.view) setView(saved.view)
+      } catch {
+        // Sin preferencias guardadas.
+      }
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -388,7 +458,16 @@ export default function App() {
     setFavoritesOnly(false)
   }
 
-  const backupData: LocalData & { tracks: Track[] } = { favorites, planner, overrides, sort, history, tracks }
+  const backupData: LocalData = {
+    favorites,
+    planner,
+    overrides,
+    sort,
+    view,
+    projection,
+    history,
+    tracks,
+  }
 
   const importBackup = (data: LocalData) => {
     captureFlip()
@@ -542,7 +621,24 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-4 mono text-muted">
               <span>FACTIBLE · CREA TU CARTELERA</span>
               <span>HECHO SIN BASE DE DATOS · SOLO ARCHIVOS Y UN POCO DE CINE</span>
-              <a href="#top" className="text-neon hover:underline">VOLVER ARRIBA ↑</a>
+              <div className="flex gap-4">
+                <button
+                  type="button"
+                  onClick={() => setShortcutsOpen(true)}
+                  className="text-neon hover:underline"
+                >
+                  ATAJOS ?
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProjection((active) => !active)}
+                  aria-pressed={projection}
+                  className={projection ? 'text-bone underline' : 'text-neon hover:underline'}
+                >
+                  {projection ? 'SALIR PROYECCIÓN' : 'MODO PROYECCIÓN P'}
+                </button>
+                <a href="#top" className="text-neon hover:underline">VOLVER ARRIBA ↑</a>
+              </div>
             </div>
             <DataBackup data={backupData} onImport={importBackup} onReset={resetAll} />
           </div>
@@ -559,7 +655,47 @@ export default function App() {
         </button>
       )}
 
-      <Stickers reduced={reduced} />
+      {!projection && <Stickers reduced={reduced} />}
+
+      {shortcutsOpen && (
+        <div
+          className="fixed inset-0 z-[95] grid place-items-center bg-black/85 p-4 backdrop-blur-md"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="ticket w-full max-w-md p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Atajos de teclado"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mono text-neon">ATAJOS DE TECLADO</div>
+            <h3 className="display mt-2 text-3xl">MANEJA LA CARTELERA</h3>
+            <dl className="mt-5 space-y-2 mono text-sm">
+              {[
+                ['/', 'Buscar en el archivo'],
+                ['R', 'Girar la ruleta'],
+                ['← →', 'Navegar la ficha abierta'],
+                ['P', 'Modo proyección'],
+                ['?', 'Mostrar u ocultar esta ayuda'],
+                ['ESC', 'Cerrar ficha'],
+              ].map(([key, label]) => (
+                <div key={key} className="flex items-center justify-between gap-4 border-b border-white/10 pb-2">
+                  <dt className="border border-neon px-2 py-1 text-neon">{key}</dt>
+                  <dd className="text-right text-bone">{label}</dd>
+                </div>
+              ))}
+            </dl>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(false)}
+              className="mono mt-6 w-full border border-neon px-4 py-3 text-neon hover:bg-neon hover:text-ink"
+            >
+              ENTENDIDO
+            </button>
+          </div>
+        </div>
+      )}
 
       {selected && (
         <TicketModal
