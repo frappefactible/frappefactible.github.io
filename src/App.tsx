@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Flip } from './lib/gsap'
 import { searchCatalog } from './lib/search'
+import { DEMO_FAVORITES, DEMO_OVERRIDES, DEMO_PLANNER, DEMO_TRACKS } from './lib/demoData'
 import { catalog, getDisplayTitle, getYear } from './data/catalog'
 import type { ItemOverride, MediaItem, MediaStatus, PlannerEntry, SortMode } from './data/catalog'
 import type { Track, TrackKind } from './data/tracks'
@@ -115,6 +116,18 @@ export default function App() {
   const [showTop, setShowTop] = useState(false)
   const [projection, setProjection] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const firstVisit = useMemo(() => {
+    try {
+      const raw = window.localStorage.getItem('factible:first-visit:v1')
+      if (raw) return Number(raw)
+      const now = Date.now()
+      window.localStorage.setItem('factible:first-visit:v1', String(now))
+      return now
+    } catch {
+      return Date.now()
+    }
+  }, [])
 
   const [favorites, setFavorites] = usePersistentState<number[]>('factible:favorites:v1', [])
   const [planner, setPlanner] = usePersistentState<PlannerEntry[]>(
@@ -189,6 +202,12 @@ export default function App() {
     [overrides],
   )
 
+  const newIds = useMemo(
+    () => new Set(catalog.filter((item) => item.id >= 98).map((item) => item.id)),
+    [],
+  )
+  const showNewBadge = firstVisit > 0 && Date.now() - firstVisit > 86_400_000
+
   const captureFlip = useCallback(() => {
     if (!reduced) flipState.current = Flip.getState('.media-card')
   }, [reduced])
@@ -223,6 +242,16 @@ export default function App() {
   const seenCount = items.filter((item) => item.status === 'Visto').length
 
   useEffect(() => {
+    const update = () => setOnline(navigator.onLine)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
+
+  useEffect(() => {
     const onScroll = () => setShowTop(window.scrollY > 700)
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
@@ -239,6 +268,16 @@ export default function App() {
       if (event.key === '/') {
         event.preventDefault()
         searchRef.current?.focus()
+      } else if (event.key.toLowerCase() === 'f') {
+        event.preventDefault()
+        setFavoritesOnly((active) => !active)
+        toast(favoritesOnly ? 'Filtro de favoritos desactivado' : 'Mostrando solo favoritos')
+      } else if (event.key.toLowerCase() === 'g') {
+        event.preventDefault()
+        setView((current) => (current === 'grid' ? 'list' : 'grid'))
+      } else if (['1', '2', '3', '4'].includes(event.key)) {
+        event.preventDefault()
+        setFormat(URL_FORMATS[Number(event.key) - 1])
       } else if (event.key === '?') {
         event.preventDefault()
         setShortcutsOpen((open) => !open)
@@ -252,7 +291,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedId])
+  }, [selectedId, favoritesOnly])
 
   useEffect(() => {
     document.documentElement.classList.toggle('projection-mode', projection)
@@ -481,6 +520,15 @@ export default function App() {
     toast('Datos restaurados', { description: 'Tu respaldo se aplicó correctamente.' })
   }
 
+  const loadDemo = () => {
+    captureFlip()
+    setFavorites(DEMO_FAVORITES)
+    setPlanner(DEMO_PLANNER)
+    setOverrides(DEMO_OVERRIDES as Overrides)
+    setTracks(DEMO_TRACKS)
+    toast('Datos de ejemplo cargados', { description: 'Puedes quitarlos con REINICIAR.' })
+  }
+
   const resetAll = () => {
     captureFlip()
     setFavorites([])
@@ -577,6 +625,7 @@ export default function App() {
                 onOpen={(item) => setSelectedId(item.id)}
                 onToggleFavorite={toggleFavorite}
                 onToggleSeen={toggleSeen}
+                newIds={showNewBadge ? newIds : undefined}
                 reduced={reduced}
               />
             ) : (
@@ -622,6 +671,16 @@ export default function App() {
               <span>FACTIBLE · CREA TU CARTELERA</span>
               <span>HECHO SIN BASE DE DATOS · SOLO ARCHIVOS Y UN POCO DE CINE</span>
               <div className="flex gap-4">
+                {!online && (
+                  <span className="border border-neon/50 px-2 py-1 text-neon">SIN CONEXIÓN</span>
+                )}
+                <button
+                  type="button"
+                  onClick={loadDemo}
+                  className="text-neon hover:underline"
+                >
+                  CARGAR EJEMPLO
+                </button>
                 <button
                   type="button"
                   onClick={() => setShortcutsOpen(true)}
@@ -674,6 +733,9 @@ export default function App() {
             <dl className="mt-5 space-y-2 mono text-sm">
               {[
                 ['/', 'Buscar en el archivo'],
+                ['F', 'Solo favoritos'],
+                ['G', 'Grid / lista'],
+                ['1–4', 'Todos / Películas / Series / Animes'],
                 ['R', 'Girar la ruleta'],
                 ['← →', 'Navegar la ficha abierta'],
                 ['P', 'Modo proyección'],

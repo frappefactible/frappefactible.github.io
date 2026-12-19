@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { animate, spring } from 'animejs'
+import { toast } from 'sonner'
 import { gsap, useGSAP } from '../lib/gsap'
 import { useAnimeScope } from '../hooks/useAnimeScope'
-import { getOriginalTitle, getYear, tmdbPaths } from '../data/catalog'
+import { collectionById, getDisplayTitle, getOriginalTitle, getYear, tmdbPaths } from '../data/catalog'
 import type { MediaItem, MediaStatus } from '../data/catalog'
 
 interface Props {
@@ -44,6 +45,7 @@ export function TicketModal({
 }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const runAnime = useAnimeScope(root)
+  const collection = collectionById[item.collection]
   const tmdbUrl = tmdbPaths[item.id]
     ? `https://www.themoviedb.org${tmdbPaths[item.id]}`
     : `https://www.themoviedb.org/search?query=${encodeURIComponent(getOriginalTitle(item) || item.title)}`
@@ -198,7 +200,7 @@ export function TicketModal({
                   onClick={() => onRate(item.id, star)}
                   aria-label={`★ ${star} estrellas`}
                   aria-pressed={rating === star}
-                  className={`text-2xl leading-none transition-colors ${
+                  className={`grid h-9 w-9 place-items-center text-2xl leading-none transition-colors ${
                     rating && star <= rating ? 'text-neon' : 'text-white/25 hover:text-bone'
                   }`}
                 >
@@ -235,6 +237,38 @@ export function TicketModal({
               className="mt-2 w-full resize-y border border-white/15 bg-black/40 p-3 text-sm leading-relaxed text-bone focus:border-neon focus:outline-none"
             />
             <p className="mono mt-1 text-muted">Se guarda automáticamente en este navegador.</p>
+          </div>
+
+          <div className="ticket-reveal mt-5 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={async () => {
+                const text = [
+                  getDisplayTitle(item),
+                  `${getOriginalTitle(item)} · ${getYear(item)}`,
+                  `${item.type} · ${collection.name} · ${item.status}`,
+                  item.note,
+                  'frappefactible.github.io',
+                ]
+                  .filter(Boolean)
+                  .join('\n')
+                try {
+                  await navigator.clipboard.writeText(text)
+                  toast('Ficha copiada al portapapeles')
+                } catch {
+                  const area = document.createElement('textarea')
+                  area.value = text
+                  document.body.appendChild(area)
+                  area.select()
+                  document.execCommand('copy')
+                  area.remove()
+                  toast('Ficha copiada al portapapeles')
+                }
+              }}
+              className="border border-white/25 px-4 py-2.5 mono text-muted transition-colors hover:border-bone hover:text-bone"
+            >
+              ⧉ COPIAR FICHA
+            </button>
           </div>
 
           <div className="ticket-reveal mt-6 flex flex-wrap gap-3">

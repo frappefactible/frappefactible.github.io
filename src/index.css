@@ -116,6 +116,49 @@ button { cursor: pointer; }
 .factible-toast-desc { color: #8c8781 !important; }
 .factible-toast-close { background: #ff2b2b !important; color: #08080a !important; }
 
+/* --- Impresión: el plan como ticket --- */
+@media print {
+  header,
+  #top,
+  #colecciones,
+  #cartelera,
+  #soundtrack,
+  #stats,
+  footer button,
+  .sticker,
+  [aria-label="Reacciones arrastrables"] {
+    display: none !important;
+  }
+
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  #plan {
+    padding: 0 !important;
+    border: 0 !important;
+    background: #fff !important;
+  }
+
+  #plan .border,
+  #plan .bg-ink {
+    border-color: #000 !important;
+    background: #fff !important;
+  }
+
+  #plan .text-bone,
+  #plan .text-neon,
+  #plan .text-muted {
+    color: #000 !important;
+  }
+
+  #plan button,
+  #plan input {
+    display: none !important;
+  }
+}
+
 @keyframes fav-glow {
   0%, 100% {
     box-shadow: 0 0 12px rgba(255, 43, 43, 0.6), 0 0 0 1px rgba(255, 43, 43, 0.7);

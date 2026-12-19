@@ -9,9 +9,10 @@ interface Props {
   onOpen: (item: MediaItem) => void
   onToggleFavorite: (id: number) => void
   onToggleSeen: (id: number) => void
+  isNew?: boolean
 }
 
-export function MediaCard({ item, favorite, visible, onOpen, onToggleFavorite, onToggleSeen }: Props) {
+export function MediaCard({ item, favorite, visible, onOpen, onToggleFavorite, onToggleSeen, isNew }: Props) {
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const collection = collectionById[item.collection]
@@ -61,8 +62,11 @@ export function MediaCard({ item, favorite, visible, onOpen, onToggleFavorite, o
         </div>
       </button>
 
-      <span className="pointer-events-none absolute left-2 top-2 z-10 mono text-white/70">
+      <span className="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-1 mono text-white/70">
         #{String(item.id).padStart(3, '0')}
+        {isNew && (
+          <span className="border border-neon bg-neon px-1 text-[9px] text-ink">NUEVO</span>
+        )}
       </span>
 
       <button
