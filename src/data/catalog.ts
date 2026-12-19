@@ -52,9 +52,11 @@ export interface MediaItem {
   status: MediaStatus
   /** Valoración personal de 1 a 5 estrellas (opcional). */
   rating?: number
+  /** Etiquetas libres del visitante (locales, nunca en la nube). */
+  tags?: string[]
 }
 
-export type ItemOverride = Partial<Pick<MediaItem, 'status' | 'note' | 'rating'>>
+export type ItemOverride = Partial<Pick<MediaItem, 'status' | 'note' | 'rating' | 'tags'>>
 
 export const collections: Collection[] = [
   { id: 'accion',     name: 'Acción & Adrenalina', tagline: 'Pulso alto, frenos rotos',        color: '#FF3B30', glyph: '✦' },

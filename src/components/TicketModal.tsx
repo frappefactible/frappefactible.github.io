@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { animate, spring } from 'animejs'
 import { toast } from 'sonner'
 import { gsap, useGSAP } from '../lib/gsap'
@@ -23,6 +23,8 @@ interface Props {
   onToggleFavorite: (id: number) => void
   onNoteChange: (id: number, note: string) => void
   onStatusChange: (id: number, status: MediaStatus) => void
+  allTags: string[]
+  onToggleTag: (id: number, tag: string) => void
 }
 
 export function TicketModal({
@@ -42,8 +44,11 @@ export function TicketModal({
   onToggleFavorite,
   onNoteChange,
   onStatusChange,
+  allTags,
+  onToggleTag,
 }: Props) {
   const root = useRef<HTMLDivElement>(null)
+  const [newTag, setNewTag] = useState('')
   const runAnime = useAnimeScope(root)
   const collection = collectionById[item.collection]
   const tmdbUrl = tmdbPaths[item.id]
@@ -225,6 +230,62 @@ export function TicketModal({
             >
               ↗ VER EN TMDB
             </a>
+          </div>
+
+          <div className="ticket-reveal mt-6">
+            <div className="mono text-neon">TUS ETIQUETAS</div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(item.tags ?? []).map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => onToggleTag(item.id, tag)}
+                  title={`Quitar etiqueta ${tag}`}
+                  className="border border-neon bg-neon/15 px-2 py-1 mono text-neon hover:bg-neon hover:text-ink"
+                >
+                  #{tag} ×
+                </button>
+              ))}
+              {allTags.filter((tag) => !(item.tags ?? []).includes(tag)).slice(0, 6).map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => onToggleTag(item.id, tag)}
+                  title={`Añadir etiqueta ${tag}`}
+                  className="border border-white/15 px-2 py-1 mono text-muted hover:border-neon hover:text-neon"
+                >
+                  + #{tag}
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <input
+                value={newTag}
+                onChange={(event) => setNewTag(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && newTag.trim()) {
+                    onToggleTag(item.id, newTag.trim())
+                    setNewTag('')
+                  }
+                }}
+                placeholder="nueva etiqueta…"
+                aria-label="Nueva etiqueta"
+                className="min-w-0 flex-1 border border-white/15 bg-black/40 px-2 py-1.5 mono text-xs text-bone placeholder:text-muted focus:border-neon focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (newTag.trim()) {
+                    onToggleTag(item.id, newTag.trim())
+                    setNewTag('')
+                  }
+                }}
+                disabled={!newTag.trim()}
+                className="border border-neon px-3 py-1.5 mono text-neon disabled:opacity-30"
+              >
+                AÑADIR
+              </button>
+            </div>
           </div>
 
           <div className="ticket-reveal mt-6">

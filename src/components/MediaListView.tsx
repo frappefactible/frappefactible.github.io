@@ -39,6 +39,11 @@ export function MediaListView({ items, visibleIds, favorites, onOpen, onToggleFa
               {Boolean(item.rating) && (
                 <span className="mono mt-1 block text-neon">{'★'.repeat(item.rating ?? 0)}</span>
               )}
+              {Boolean(item.tags?.length) && (
+                <span className="mono mt-1 block truncate text-neon">
+                  {item.tags!.map((tag) => `#${tag}`).join(' ')}
+                </span>
+              )}
             </button>
             <span className="hidden mono text-muted md:block">{getYear(item)}</span>
             <span className="hidden mono text-muted md:block">{item.type}</span>

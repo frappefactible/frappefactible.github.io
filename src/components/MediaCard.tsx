@@ -59,6 +59,13 @@ export function MediaCard({ item, favorite, visible, onOpen, onToggleFavorite, o
             <span className="text-neon">/</span>
             <span>{item.type}</span>
           </div>
+          {Boolean(item.tags?.length) && (
+            <div className="mono mt-1 flex flex-wrap gap-1 text-[9px] text-neon">
+              {item.tags!.slice(0, 3).map((tag) => (
+                <span key={tag}>#{tag}</span>
+              ))}
+            </div>
+          )}
         </div>
       </button>
 

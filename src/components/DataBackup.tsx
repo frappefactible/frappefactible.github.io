@@ -7,9 +7,9 @@ export interface BackupData {
   exportedAt: string
   favorites: number[]
   planner: PlannerEntry[]
-  overrides: Record<number, Partial<Pick<MediaItem, 'status' | 'note'>>>
+  overrides: Record<number, Partial<Pick<MediaItem, 'status' | 'note' | 'rating' | 'tags'>>>
   sort: SortMode
-  view: 'grid' | 'list'
+  view: 'grid' | 'list' | 'timeline'
   projection: boolean
   history: number[]
   tracks: unknown[]
@@ -54,7 +54,8 @@ export function DataBackup({ data, onImport, onReset }: Props) {
         planner: Array.isArray(parsed.planner) ? parsed.planner : [],
         overrides: parsed.overrides ?? {},
         sort: parsed.sort ?? 'archivo',
-        view: parsed.view === 'list' ? 'list' : 'grid',
+        view:
+          parsed.view === 'list' || parsed.view === 'timeline' ? parsed.view : 'grid',
         projection: Boolean(parsed.projection),
         history: Array.isArray(parsed.history) ? parsed.history : [],
         tracks: Array.isArray(parsed.tracks) ? parsed.tracks : [],

@@ -16,6 +16,7 @@ import { FilterDock } from './components/FilterDock'
 import type { FormatFilter, StatusFilter, ViewMode } from './components/FilterDock'
 import { MediaGrid } from './components/MediaGrid'
 import { MediaListView } from './components/MediaListView'
+import { MediaTimeline } from './components/MediaTimeline'
 import { TicketModal } from './components/TicketModal'
 import { StatsSection } from './components/StatsSection'
 import { Planner } from './components/Planner'
@@ -56,7 +57,7 @@ const readUrl = () => {
   const orden = params.get('orden')
   if (orden && URL_SORTS.includes(orden as SortMode)) result.orden = orden as SortMode
   const vista = params.get('vista')
-  if (vista === 'grid' || vista === 'list') result.vista = vista
+  if (vista === 'grid' || vista === 'list' || vista === 'timeline') result.vista = vista
   const ficha = window.location.hash.match(/^#ficha-(\d+)$/)
   if (ficha) result.ficha = Number(ficha[1])
   const soundtrack = params.get('soundtrack')
@@ -112,6 +113,7 @@ export default function App() {
   const [query, setQuery] = useState(initialUrl.buscar ?? '')
   const [favoritesOnly, setFavoritesOnly] = useState(initialUrl.favoritos ?? false)
   const [selectedId, setSelectedId] = useState<number | null>(initialUrl.ficha ?? null)
+  const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [view, setView] = useState<ViewMode>(initialUrl.vista ?? 'grid')
   const [showTop, setShowTop] = useState(false)
   const [projection, setProjection] = useState(false)
@@ -227,10 +229,11 @@ export default function App() {
       if (format === 'Animes' && !ANIME_TYPES.includes(item.type)) return false
       if (status !== 'Todos' && item.status !== status) return false
       if (favoritesOnly && !favorites.includes(item.id)) return false
+      if (tagFilter && !(item.tags ?? []).includes(tagFilter)) return false
       if (matchedIds && !matchedIds.has(item.id)) return false
       return true
     })
-  }, [sortedCatalog, format, status, favoritesOnly, favorites, query])
+  }, [sortedCatalog, format, status, favoritesOnly, favorites, query, tagFilter])
 
   const visibleIds = useMemo(
     () => new Set(visibleItems.map((item) => item.id)),
@@ -384,6 +387,26 @@ export default function App() {
     [setOverrides],
   )
 
+  const allTags = useMemo(
+    () => [...new Set(items.flatMap((item) => item.tags ?? []))].sort((a, b) => a.localeCompare(b, 'es')),
+    [items],
+  )
+
+  const toggleTag = useCallback(
+    (id: number, tag: string) => {
+      setOverrides((previous) => {
+        const current = previous[id] ?? {}
+        const tags = current.tags ?? []
+        const next = tags.includes(tag) ? tags.filter((value) => value !== tag) : [...tags, tag]
+        const updated: ItemOverride = { ...current, tags: next }
+        if (!next.length) updated.tags = undefined
+        return { ...previous, [id]: updated }
+      })
+      toast(allTags.includes(tag) ? 'Etiqueta actualizada' : 'Etiqueta creada')
+    },
+    [setOverrides, allTags],
+  )
+
   const rateItem = useCallback(
     (id: number, rating: number) => {
       setOverrides((previous) => {
@@ -495,6 +518,7 @@ export default function App() {
     setStatus('Todos')
     setQuery('')
     setFavoritesOnly(false)
+    setTagFilter(null)
   }
 
   const backupData: LocalData = {
@@ -541,7 +565,7 @@ export default function App() {
   }
 
   const hasFilters =
-    format !== 'Todos' || status !== 'Todos' || query !== '' || favoritesOnly
+    format !== 'Todos' || status !== 'Todos' || query !== '' || favoritesOnly || tagFilter !== null
 
   return (
     <div className="min-h-screen bg-ink text-bone">
@@ -593,6 +617,9 @@ export default function App() {
               sort={sort}
               onSort={setSort}
               searchRef={searchRef}
+              tags={allTags}
+              tagFilter={tagFilter}
+              onTagFilter={setTagFilter}
               view={view}
               onView={setView}
               count={visibleItems.length}
@@ -628,13 +655,20 @@ export default function App() {
                 newIds={showNewBadge ? newIds : undefined}
                 reduced={reduced}
               />
-            ) : (
+            ) : view === 'list' ? (
               <MediaListView
                 items={sortedCatalog}
                 visibleIds={visibleIds}
                 favorites={favorites}
                 onOpen={(item) => setSelectedId(item.id)}
                 onToggleFavorite={toggleFavorite}
+              />
+            ) : (
+              <MediaTimeline
+                items={sortedCatalog}
+                visibleIds={visibleIds}
+                onOpen={(item) => setSelectedId(item.id)}
+                reduced={reduced}
               />
             )}
           </div>
@@ -777,6 +811,8 @@ export default function App() {
           onToggleFavorite={toggleFavorite}
           onNoteChange={changeNote}
           onStatusChange={changeStatus}
+          allTags={allTags}
+          onToggleTag={toggleTag}
         />
       )}
     </div>
